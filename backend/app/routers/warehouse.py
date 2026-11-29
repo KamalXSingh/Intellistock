@@ -12,6 +12,7 @@ from app.schemas.warehouse import (
     WarehouseResponse,
     MessageResponse
 )
+from app.core.dependencies import get_current_user,require_role
 
 router = APIRouter(
     prefix="/warehouses",
@@ -21,7 +22,8 @@ router = APIRouter(
 @router.post('/',status_code=201)
 def create_warehouse(
     warehouse:WarehouseCreate,
-    db:Session = Depends(get_db)
+    db:Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
 ):
     new_warehouse= Warehouse(**warehouse.model_dump())
     
@@ -45,7 +47,8 @@ def create_warehouse(
 }
 
 @router.get("/")
-def get_warehouses(db:Session=Depends(get_db)):
+def get_warehouses(db:Session=Depends(get_db),
+                   current_user=Depends(require_role(["admin","manager","staff"]))):
     warehouses= db.query(Warehouse).all()
     
     return {
@@ -55,7 +58,8 @@ def get_warehouses(db:Session=Depends(get_db)):
 }
 
 @router.get("/{warehouse_id}")
-def get_warehouse(warehouse_id:int,db:Session = Depends(get_db)):
+def get_warehouse(warehouse_id:int,db:Session = Depends(get_db),
+                  current_user=Depends(require_role(["admin","manager","staff"]))):
     warehouse=db.query(Warehouse).filter(
         Warehouse.id==warehouse_id
     ).first()
@@ -76,7 +80,8 @@ def get_warehouse(warehouse_id:int,db:Session = Depends(get_db)):
 def update_warehouse(
     warehouse_id:int,
     warehouse_data:WarehouseUpdate,
-    db:Session = Depends(get_db)
+    db:Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
 ):
     warehouse = db.query(Warehouse).filter(
         Warehouse.id == warehouse_id
@@ -112,7 +117,8 @@ def update_warehouse(
 @router.delete("/{warehouse_id}",status_code=202)
 def delete_warehouse(
     warehouse_id:int,
-    db:Session= Depends(get_db)
+    db:Session= Depends(get_db),
+    current_user=Depends(require_role(["admin"]))
 ):
     warehouse = db.query(Warehouse).filter(
         Warehouse.id==warehouse_id

@@ -1,5 +1,5 @@
 from fastapi import Depends,HTTPException
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import OAuth2PasswordBearer,HTTPBearer,HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 import jwt
@@ -9,16 +9,17 @@ from app.database.connection import get_db
 from app.models.user import User
 from app.core.security import SECRET_KEY,ALGORITHM
 
-oauth2_scheme=OAuth2PasswordBearer(tokenUrl="/auth/login")
+bearer_scheme = HTTPBearer()
 
 def get_current_user(
-    token:str=Depends(oauth2_scheme),
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     db:Session=Depends(get_db)
 ):
+    token = credentials.credentials
     credentials_exception=HTTPException(
         status_code=401,
         detail="Could not validate credentials",
-        header={"WWW-Authentication":"Bearer"}
+        headers={"WWW-Authentication":"Bearer"}
     )
     
     try:
@@ -51,3 +52,31 @@ def get_current_user(
         )
         
     return user
+
+def require_role(required_role:list[str]):
+    def role_checker(
+        current_user:User=Depends(get_current_user)
+    ):
+        if current_user.role not in required_role:
+            raise HTTPException(
+                status_code=403,
+                detail="You don't have permission to perform this action"
+            )
+        return current_user
+        
+    return role_checker
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

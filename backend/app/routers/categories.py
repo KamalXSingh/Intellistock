@@ -11,6 +11,7 @@ from app.schemas.category import (
     CategoryResponse,
     MessageResponse
 )
+from app.core.dependencies import get_current_user,require_role
 
 router = APIRouter(
     prefix="/categories",
@@ -19,7 +20,8 @@ router = APIRouter(
 @router.post("/")
 def create_category(
     category: CategoryCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
 ):
     new_category = Category(**category.model_dump())
 
@@ -42,7 +44,8 @@ def create_category(
 }
 
 @router.get("/")
-def get_categories(db: Session = Depends(get_db)):
+def get_categories(db: Session = Depends(get_db),
+                   current_user=Depends(require_role(["admin","manager","staff"]))):
     categories = db.query(Category).all()
     return {
         "success": True,
@@ -51,7 +54,8 @@ def get_categories(db: Session = Depends(get_db)):
 }
 
 @router.get("/{category_id}")
-def get_category(category_id: int, db: Session = Depends(get_db)):
+def get_category(category_id: int, db: Session = Depends(get_db),
+                 current_user=Depends(require_role(["admin","manager","staff"]))):
 
     category = db.query(Category).filter(
         Category.id == category_id
@@ -73,7 +77,8 @@ def get_category(category_id: int, db: Session = Depends(get_db)):
 def update_category(
     category_id: int,
     category_data: CategoryUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
 ):
     category = db.query(Category).filter(
         Category.id == category_id
@@ -110,7 +115,8 @@ def update_category(
 @router.delete("/{category_id}")
 def delete_category(
     category_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin"]))
 ):
     category = db.query(Category).filter(
         Category.id == category_id

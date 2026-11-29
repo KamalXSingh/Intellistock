@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from app.database.connection import get_db
 from app.models.products import Product
 from app.schemas.product import ProductCreate, ProductUpdate,ProductResponse,MessageResponse
+from app.core.dependencies import get_current_user,require_role
 
 router = APIRouter(
     prefix="/products",
@@ -17,7 +18,8 @@ router = APIRouter(
 
 # GET all products
 @router.get("/")
-def get_products(db: Session = Depends(get_db)):
+def get_products(db: Session = Depends(get_db),
+                 current_user=Depends(require_role(["admin","manager","staff"]))):
     products = db.query(Product).options(joinedload(Product.category),
                                          joinedload(Product.supplier)).all()
     return {
@@ -31,7 +33,8 @@ def get_products(db: Session = Depends(get_db)):
 @router.get("/{product_id}")
 def get_product(
     product_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager","staff"]))
 ):
     product = db.query(Product).options(joinedload(Product.category),
                                         joinedload(Product.supplier)
@@ -56,7 +59,8 @@ def get_product(
 @router.post("/")
 def create_product(
     product: ProductCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
 ):
     new_product = Product(**product.model_dump())
 
@@ -109,7 +113,8 @@ def create_product(
 def update_product(
     product_id: int,
     product: ProductUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
 ):
     existing_product = db.query(Product).filter(
         Product.id == product_id
@@ -150,7 +155,9 @@ def update_product(
 def replace_product(
     product_id: int,
     product: ProductCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
+    
 ):
     existing_product = db.query(Product).filter(
         Product.id == product_id
@@ -199,7 +206,8 @@ def replace_product(
 @router.delete("/{product_id}")
 def delete_product(
     product_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin"]))
 ):
     existing_product = db.query(Product).filter(
         Product.id == product_id

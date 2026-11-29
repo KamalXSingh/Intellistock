@@ -8,6 +8,8 @@ from app.schemas.suppliers import SupplierCreate,SupplierResponse,SupplierUpdate
 from app.models.products import Product
 from app.schemas.suppliers import MessageResponse
 
+from app.core.dependencies import get_current_user,require_role
+
 router= APIRouter(
     prefix='/suppliers',
     tags=["Suppliers"]
@@ -16,7 +18,8 @@ router= APIRouter(
 @router.post("/")
 def create_supplier(
     supplier:SupplierCreate,
-    db:Session= Depends(get_db)
+    db:Session= Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
 ):
     new_supplier = Supplier(**supplier.model_dump())
     
@@ -31,7 +34,8 @@ def create_supplier(
 }
 
 @router.get("/")
-def get_suppliers(db:Session =Depends(get_db)):
+def get_suppliers(db:Session =Depends(get_db),
+                  current_user=Depends(require_role(["admin","manager","staff"]))):
     suppliers=db.query(Supplier).options(
         joinedload(Supplier.products)).all()
     return {
@@ -41,7 +45,8 @@ def get_suppliers(db:Session =Depends(get_db)):
 }
 
 @router.get("/{supplier_id}")
-def get_supplier(supplier_id: int, db: Session = Depends(get_db)):
+def get_supplier(supplier_id: int, db: Session = Depends(get_db),
+                 current_user=Depends(require_role(["admin","manager","staff"]))):
     supplier = db.query(Supplier).options(joinedload(Supplier.products)).filter(
         Supplier.id == supplier_id
     ).first()
@@ -62,7 +67,8 @@ def get_supplier(supplier_id: int, db: Session = Depends(get_db)):
 def update_supplier(
     supplier_id: int,
     supplier_data: SupplierUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
 ):
     supplier = db.query(Supplier).filter(
         Supplier.id == supplier_id
@@ -91,7 +97,8 @@ def update_supplier(
 @router.delete("/{supplier_id}")
 def delete_supplier(
     supplier_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin"]))
 ):
     supplier = db.query(Supplier).filter(
         Supplier.id == supplier_id

@@ -9,6 +9,7 @@ from app.models.warehouse import Warehouse
 from app.models.warehouse_stock import WarehouseStock
 from app.schemas.warehouse_stock import StockIn, StockOut,StockTransfer,ReorderLevelUpdate
 from app.models.stock_movement import StockMovement
+from app.core.dependencies import get_current_user,require_role
 
 import logging
 logger = logging.getLogger(__name__)
@@ -22,7 +23,8 @@ router = APIRouter(
 def get_all_stock(
     warehouse_id:int |None=None,
     product_id:int |None=None,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user=Depends(require_role(["admin","manager","staff"]))
 ):
     query=db.query(WarehouseStock)
     
@@ -47,7 +49,8 @@ def get_all_stock(
 @router.post('/in')
 def stock_in(
     stock_data: StockIn,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user=Depends(require_role(["admin","manager","staff"]))
 ):
     product=db.query(Product).filter(
         Product.id== stock_data.product_id
@@ -128,7 +131,8 @@ def stock_in(
 @router.post('/out')
 def stock_out(
     stock_data:StockOut,
-    db:Session = Depends(get_db)
+    db:Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager","staff"]))
 ):
     product = db.query(Product).filter(
         stock_data.product_id==Product.id
@@ -209,7 +213,8 @@ def stock_out(
 @router.post("/transfer")
 def transfer_stock(
     transfer_data:StockTransfer,
-    db:Session=Depends(get_db)
+    db:Session=Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
 ):
     if transfer_data.source_warehouse_id == transfer_data.destination_warehouse_id:
         raise HTTPException(
@@ -324,7 +329,8 @@ def update_reorder_level(
     product_id: int,
     warehouse_id: int,
     data: ReorderLevelUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager"]))
 ):
     stock = db.query(WarehouseStock).filter(
         WarehouseStock.product_id == product_id,
@@ -353,7 +359,8 @@ def update_reorder_level(
 }
 
 @router.get("/low-stock")
-def get_low_stock(db: Session = Depends(get_db)):
+def get_low_stock(db: Session = Depends(get_db),
+                  current_user=Depends(require_role(["admin","manager","staff"]))):
     low_stock= db.query(WarehouseStock).options(
         joinedload(WarehouseStock.product),
         joinedload(WarehouseStock.warehouse)
@@ -392,7 +399,8 @@ def get_stock_movements(
     movement_type: str | None = None,
     skip:int=Query(default=0,ge=0),
     limit:int = Query(default=20,ge=1,le=100),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin","manager","staff"]))
 ):
     query = db.query(StockMovement).options(
         joinedload(StockMovement.product),
@@ -446,7 +454,7 @@ def get_stock_movements(
     }
     
 @router.get("/summary")
-def get_stock_summary(db:Session =Depends(get_db)):
+def get_stock_summary(db:Session =Depends(get_db),current_user=Depends(require_role(["admin","manager","staff"]))):
     
     total_products=db.query(
         func.count(func.distinct(WarehouseStock.product_id))
