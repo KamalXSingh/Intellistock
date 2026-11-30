@@ -3,10 +3,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session,joinedload
 from sqlalchemy.exc import IntegrityError
 
+import json
 from app.database.connection import get_db
 from app.models.products import Product
 from app.schemas.product import ProductCreate, ProductUpdate,ProductResponse,MessageResponse
 from app.core.dependencies import get_current_user,require_role
+from app.database.redis_connection import redis_client
+from redis.exceptions import RedisError
+
 
 router = APIRouter(
     prefix="/products",
@@ -17,16 +21,57 @@ router = APIRouter(
 
 
 # GET all products
+
 @router.get("/")
-def get_products(db: Session = Depends(get_db),
-                 current_user=Depends(require_role(["admin","manager","staff"]))):
-    products = db.query(Product).options(joinedload(Product.category),
-                                         joinedload(Product.supplier)).all()
+def get_products(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_role(["admin", "manager", "staff"]))
+):
+    cache_key = "products:all"
+
+    # 1. Try reading from Redis
+    try:
+        cached_products = redis_client.get(cache_key)
+
+        if cached_products:
+            return {
+                "success": True,
+                "message": "Products retrieved successfully",
+                "data": json.loads(cached_products)
+            }
+
+    except RedisError:
+        print("Redis unavailable. Falling back to PostgreSQL.")
+
+    # 2. Query PostgreSQL
+    products = db.query(Product).options(
+        joinedload(Product.category),
+        joinedload(Product.supplier)
+    ).all()
+
+    # 3. Convert SQLAlchemy objects to JSON-compatible data
+    product_data = [
+        ProductResponse.model_validate(product).model_dump(mode="json")
+        for product in products
+    ]
+
+    # 4. Try storing the result in Redis
+    try:
+        redis_client.set(
+            cache_key,
+            json.dumps(product_data),
+            ex=60
+        )
+    except RedisError:
+        print("Redis unavailable. Skipping cache storage.")
+
+    # 5. Return response
     return {
         "success": True,
         "message": "Products retrieved successfully",
-        "data": products
-}
+        "data": product_data
+    }
+
 
 
 # GET product by ID
@@ -67,6 +112,7 @@ def create_product(
     try:
         db.add(new_product)
         db.commit()
+        redis_client.delete("products:all") #Invalidate cache
         db.refresh(new_product)
         new_product = db.query(Product).options(
                 joinedload(Product.category),
@@ -84,7 +130,7 @@ def create_product(
 
         error_message = str(e.orig)
 
-        if "products_category_id_fkey" in error_message:
+        if "fk_products_category" in error_message:
             detail = "Invalid category_id"
 
         elif "products_supplier_id_fkey" in error_message:
@@ -176,6 +222,7 @@ def replace_product(
             setattr(existing_product, key, value)
 
         db.commit()
+        redis_client.delete("products:all")  # Invalidate cache
         db.refresh(existing_product)
 
     except IntegrityError as e:
@@ -222,6 +269,7 @@ def delete_product(
     try:
         db.delete(existing_product)
         db.commit()
+        redis_client.delete("products:all")  # Invalidate cache
 
     except IntegrityError:
         db.rollback()
