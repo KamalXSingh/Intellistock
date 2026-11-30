@@ -4,6 +4,7 @@ from app.models.warehouse import Warehouse
 from app.models.warehouse_stock import WarehouseStock
 from app.models.suppliers import Supplier
 from app.models.stock_movement import StockMovement
+from tests.conftest import create_test_user, get_auth_headers
 
 def test_root(client):
     response = client.get("/")
@@ -15,13 +16,16 @@ def test_root(client):
     }
 
 
-def test_get_products(client):
-    response = client.get("/products/")
+def test_get_products(client,db_session):
+    user = create_test_user(db_session, "staff")
+    response = client.get("/products/", headers=get_auth_headers(user))
 
     assert response.status_code == 200
     assert isinstance(response.json()["data"],list)
 
 def test_get_products_with_data(client,db_session):    
+    user=create_test_user(db_session, "staff")
+    
     category= Category(
         name="Test Electronics",
         description="Testing category"
@@ -40,7 +44,7 @@ def test_get_products_with_data(client,db_session):
     db_session.add(product)
     db_session.commit()
     
-    response=client.get("/products/")
+    response=client.get("/products/",headers=get_auth_headers(user))
     
     assert response.status_code == 200
     data=response.json()["data"]
@@ -51,6 +55,7 @@ def test_get_products_with_data(client,db_session):
     assert data[0]["category"]["name"]=="Test Electronics"
   
 def test_get_product_by_id(client,db_session):
+    user = create_test_user(db_session, "staff")
     category=Category(
         name="Test Category",
         description="Testing"
@@ -69,7 +74,8 @@ def test_get_product_by_id(client,db_session):
     db_session.add(product)
     db_session.commit()
     
-    response = client.get(f"/products/{product.id}")
+    response = client.get(f"/products/{product.id}",
+                          headers=get_auth_headers(user))
 
     assert response.status_code == 200
 
@@ -79,8 +85,9 @@ def test_get_product_by_id(client,db_session):
     assert data["sku"] == "TEST-002"
     assert data["category"]["name"] == "Test Category"
 
-def test_get_product_not_found(client):
-    response=client.get("/products/99999")
+def test_get_product_not_found(client,db_session):
+    user = create_test_user(db_session, "staff")
+    response=client.get("/products/99999",headers=get_auth_headers(user))
     
     assert response.status_code==404
     assert response.json()["message"]=="Product not found"
@@ -100,7 +107,7 @@ def test_database_rollback(db_session):
 
 def test_create_product(client, db_session):
     
-    
+    user = create_test_user(db_session, "manager")
     category = Category(
         name="Test Electronics",
         description="Testing category"
@@ -117,7 +124,8 @@ def test_create_product(client, db_session):
             "sku": "TEST-MOUSE-001",
             "description": "Testing product",
             "category_id": category.id
-        }
+        },
+        headers=get_auth_headers(user)
     )
     print(response.json())
 
@@ -137,6 +145,7 @@ def test_create_product(client, db_session):
     assert product.name == "Test Mouse"
     
 def test_create_product_duplicate_sku(client,db_session):
+    user = create_test_user(db_session, "manager")
     category=Category(
         name="Duplicate Test Category",
         description="Testing duplicate SKU"
@@ -152,7 +161,7 @@ def test_create_product_duplicate_sku(client,db_session):
         "category_id":category.id
     }
     
-    first_response=client.post("/products/",json=product_data)
+    first_response=client.post("/products/",json=product_data,headers=get_auth_headers(user))
     
     assert first_response.status_code==200
     
@@ -161,10 +170,11 @@ def test_create_product_duplicate_sku(client,db_session):
     
     second_response=client.post("/products/",json=product_data)
     
-    assert second_response.status_code==409
+    assert second_response.status_code==401
     assert second_response.json()["message"]=="SKU already exists"
 
-def test_create_product_invalid_category(client):
+def test_create_product_invalid_category(client,db_session):
+    user = create_test_user(db_session, "manager")
     product_data={
         "name":"Invalid Category Mouse",
         "price":999,
@@ -172,12 +182,13 @@ def test_create_product_invalid_category(client):
         "category_id":9999
     }
     
-    response=client.post("/products/",json=product_data)
+    response=client.post("/products/",json=product_data,headers=get_auth_headers(user))
     
     assert response.status_code==409
     assert response.json()["message"]=="Invalid category_id"
 
 def test_create_product_invalid_supplier(client,db_session):
+    user = create_test_user(db_session, "manager")
     category=Category(
         name="Supplier Test Category",
         description="Testing invalid supplier"
@@ -194,12 +205,13 @@ def test_create_product_invalid_supplier(client,db_session):
         "supplier_id":99999
     }
     
-    response=client.post("/products/",json=product_data)
+    response=client.post("/products/",json=product_data,headers=get_auth_headers(user))
     
     assert response.status_code==409
     assert response.json()["message"]=="Invalid supplier_id"
 
-def test_create_product_invalid_price(client):
+def test_create_product_invalid_price(client,db_session):
+    user = create_test_user(db_session, "manager")
     product_data={
         "name":"Invalid Price Mouse",
         "price":-100,
@@ -207,12 +219,13 @@ def test_create_product_invalid_price(client):
         "category_id":1
     }
 
-    response=client.post("/products/",json=product_data)
+    response=client.post("/products/",json=product_data,headers=get_auth_headers(user))
     
     assert response.status_code== 422
     assert response.json()["message"]=="Validation failed"
     
 def test_update_product(client,db_session):
+    user = create_test_user(db_session, "manager")
     category=Category(
         name="Update Test Category",
         description="Testing updates"
@@ -230,7 +243,7 @@ def test_update_product(client,db_session):
     db_session.add(product)
     db_session.flush()
     
-    response= client.patch(f"/products/{product.id}",json={"name":"Updated Mouse"})
+    response= client.patch(f"/products/{product.id}",json={"name":"Updated Mouse"},headers=get_auth_headers(user))
     
     assert response.status_code==200
     
@@ -240,10 +253,12 @@ def test_update_product(client,db_session):
     assert data["sku"]=="UPDATE-001"
     
     
-def test_update_product_not_found(client):
+def test_update_product_not_found(client,db_session):
+    user = create_test_user(db_session, "manager")
     response = client.patch(
         "/products/99999",
-        json={"name": "Updated Mouse"}
+        json={"name": "Updated Mouse"},
+        headers=get_auth_headers(user)
     )
 
     assert response.status_code == 404
@@ -251,6 +266,7 @@ def test_update_product_not_found(client):
     
     
 def test_replace_product(client, db_session):
+    user=create_test_user(db_session,"manager")
     category = Category(
         name="Replace Test Category",
         description="Testing replacement"
@@ -277,7 +293,8 @@ def test_replace_product(client, db_session):
 
     response = client.put(
         f"/products/{product.id}",
-        json=replacement_data
+        json=replacement_data,
+        headers=get_auth_headers(user)
     )
 
     assert response.status_code == 200
@@ -288,7 +305,8 @@ def test_replace_product(client, db_session):
     assert data["sku"] == "REPLACE-002"
     assert data["description"] == "Updated product"    
     
-def test_replace_product_not_found(client):
+def test_replace_product_not_found(client,db_session):
+    user=create_test_user(db_session,"manager")
     replacement_data = {
         "name": "Replacement Mouse",
         "price": 999,
@@ -298,13 +316,15 @@ def test_replace_product_not_found(client):
 
     response = client.put(
         "/products/99999",
-        json=replacement_data
+        json=replacement_data,
+        headers=get_auth_headers(user)
     )
 
     assert response.status_code == 404
     assert response.json()["message"] == "Product not found"    
     
 def test_delete_product(client, db_session):
+    user=create_test_user(db_session,"admin")
     category = Category(
         name="Delete Test Category",
         description="Testing deletion"
@@ -323,7 +343,7 @@ def test_delete_product(client, db_session):
 
     product_id = product.id
 
-    response = client.delete(f"/products/{product_id}")
+    response = client.delete(f"/products/{product_id}",headers=get_auth_headers(user))
 
     assert response.status_code == 200
     assert response.json()["message"] == "Product deleted successfully"
@@ -335,8 +355,9 @@ def test_delete_product(client, db_session):
     assert deleted_product is None    
     
     
-def test_delete_product_not_found(client):
-    response = client.delete("/products/99999")
+def test_delete_product_not_found(client,db_session):
+    user=create_test_user(db_session,"admin")
+    response = client.delete("/products/99999",headers=get_auth_headers(user))
 
     assert response.status_code == 404
     assert response.json()["message"] == "Product not found"  

@@ -4,6 +4,9 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+
+from app.models.user import User
+from app.core.security import hash_password, create_access_token
 from app.database.connection import Base, get_db
 from app.main import app
 
@@ -54,3 +57,25 @@ def client(db_session):
         yield test_client
         
     app.dependency_overrides.clear()
+    
+    
+def create_test_user(db_session, role="staff"):
+    user = User(
+        name=f"Test {role}",
+        email=f"{role}@test.com",
+        hashed_password=hash_password("TestPassword123"),
+        role=role,
+        is_active=True
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    return user
+
+
+def get_auth_headers(user):
+    token = create_access_token({
+        "sub": str(user.id),
+        "role": user.role
+    })
+    return {"Authorization": f"Bearer {token}"}
