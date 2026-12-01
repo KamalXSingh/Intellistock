@@ -11,6 +11,9 @@ from app.schemas.warehouse_stock import StockIn, StockOut,StockTransfer,ReorderL
 from app.models.stock_movement import StockMovement
 from app.core.dependencies import get_current_user,require_role
 
+from app.tasks.notifications import send_low_stock_notification
+
+
 import logging
 logger = logging.getLogger(__name__)
 
@@ -170,6 +173,9 @@ def stock_out(
             status_code=409,
             detail="Insufficient stock"
         )
+    was_above_reorder_level=(
+        stock.quantity>stock.reorder_level
+    )
 
     try:
         stock.quantity -= stock_data.quantity
@@ -183,12 +189,27 @@ def stock_out(
         db.add(movement)
         db.commit()
         
+        if(was_above_reorder_level and stock.quantity<=stock.reorder_level):
+            try:
+                send_low_stock_notification.delay(
+                    product.name,
+                    stock.quantity
+                )
+                logger.info(
+                    "Low-stock notification queued: product_id=%s, quantity=%s",
+                    product.id,
+                    stock.quantity
+                )
+            except:
+                logger.exception("Failed to queue low-stock notification")
+        
+        
         logger.info(
-    "Stock removed: product_id=%s, warehouse_id=%s, quantity=%s",
-    stock.product_id,
-    stock.warehouse_id,
-    stock_data.quantity
-)
+            "Stock removed: product_id=%s, warehouse_id=%s, quantity=%s",
+            stock.product_id,
+            stock.warehouse_id,
+            stock_data.quantity
+        )
         
         db.refresh(stock)
 

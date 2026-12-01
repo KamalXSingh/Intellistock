@@ -11,6 +11,12 @@ from app.core.dependencies import get_current_user,require_role
 from app.database.redis_connection import redis_client
 from redis.exceptions import RedisError
 
+def invalidate_product_cache():
+    try:
+        redis_client.delete("products:all")
+    except RedisError:
+        print("Redis Unavailable. Product cache was not invalidated")
+
 
 router = APIRouter(
     prefix="/products",
@@ -112,7 +118,7 @@ def create_product(
     try:
         db.add(new_product)
         db.commit()
-        redis_client.delete("products:all") #Invalidate cache
+        invalidate_product_cache() #Invalidate cache
         db.refresh(new_product)
         new_product = db.query(Product).options(
                 joinedload(Product.category),
@@ -179,6 +185,7 @@ def update_product(
             setattr(existing_product, key, value)
 
         db.commit()
+        invalidate_product_cache()
         db.refresh(existing_product)
 
     except IntegrityError:
@@ -222,7 +229,7 @@ def replace_product(
             setattr(existing_product, key, value)
 
         db.commit()
-        redis_client.delete("products:all")  # Invalidate cache
+        invalidate_product_cache()  # Invalidate cache
         db.refresh(existing_product)
 
     except IntegrityError as e:
@@ -269,7 +276,7 @@ def delete_product(
     try:
         db.delete(existing_product)
         db.commit()
-        redis_client.delete("products:all")  # Invalidate cache
+        invalidate_product_cache()  # Invalidate cache
 
     except IntegrityError:
         db.rollback()
