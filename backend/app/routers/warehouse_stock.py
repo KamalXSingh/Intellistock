@@ -12,10 +12,22 @@ from app.models.stock_movement import StockMovement
 from app.core.dependencies import get_current_user,require_role
 
 from app.tasks.notifications import send_low_stock_notification
+from app.database.redis_connection import redis_client
+from redis.exceptions import RedisError
 
 
 import logging
 logger = logging.getLogger(__name__)
+
+def should_send_low_stock_alert(product_id: int, warehouse_id: int):
+    alert_key = f"low_stock_alert:{product_id}:{warehouse_id}"
+
+    return redis_client.set(
+        alert_key,
+        "sent",
+        nx=True
+    )
+
 
 router = APIRouter(
     prefix="/stock",
@@ -104,6 +116,15 @@ def stock_in(
         db.add(movement)
         
         db.commit()
+        if stock.quantity > stock.reorder_level:
+            try:
+                redis_client.delete(
+                    f"low_stock_alert:{stock.product_id}:{stock.warehouse_id}"
+                )
+            except:
+                logger.exception("Failed to reset low-stock alert key")
+                
+                
         logger.info(
     "Stock added: product_id=%s, warehouse_id=%s, quantity=%s",
     stock.product_id,
@@ -189,11 +210,14 @@ def stock_out(
         db.add(movement)
         db.commit()
         
-        if(was_above_reorder_level and stock.quantity<=stock.reorder_level):
+        if(was_above_reorder_level and stock.quantity<=stock.reorder_level and should_send_low_stock_alert(stock.product_id,stock.warehouse_id)):
             try:
                 send_low_stock_notification.delay(
                     product.name,
-                    stock.quantity
+                    product.sku,
+                    warehouse.name,
+                    stock.quantity,
+                    stock.reorder_level
                 )
                 logger.info(
                     "Low-stock notification queued: product_id=%s, quantity=%s",
