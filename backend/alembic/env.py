@@ -8,7 +8,8 @@ from app.models import (
     Supplier,
     Warehouse,
     WarehouseStock,
-    StockMovement
+    StockMovement,
+    notification
 )
 
 

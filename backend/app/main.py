@@ -4,6 +4,8 @@ from app.routers import categories
 from app.routers import warehouse
 from app.routers import warehouse_stock
 from app.routers import auth
+from app.routers import notifications
+
 from fastapi import FastAPI
 from fastapi import HTTPException
 from fastapi.exceptions import RequestValidationError
@@ -52,6 +54,7 @@ app.include_router(categories.router)
 app.include_router(warehouse.router)
 app.include_router(warehouse_stock.router)
 app.include_router(auth.router)
+app.include_router(notifications.router)
 
 
 

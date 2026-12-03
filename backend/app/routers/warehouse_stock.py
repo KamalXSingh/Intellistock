@@ -3,6 +3,9 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
 
+import os
+from app.models.notification import Notification
+
 from app.database.connection import get_db
 from app.models.products import Product
 from app.models.warehouse import Warehouse
@@ -197,6 +200,7 @@ def stock_out(
     was_above_reorder_level=(
         stock.quantity>stock.reorder_level
     )
+    notification=None
 
     try:
         stock.quantity -= stock_data.quantity
@@ -208,11 +212,24 @@ def stock_out(
             quantity=stock_data.quantity
         )
         db.add(movement)
+        if(was_above_reorder_level and stock.quantity<=stock.reorder_level and should_send_low_stock_alert(stock.product_id,stock.warehouse_id)):
+            notification=Notification(
+                product_id=product.id,
+                warehouse_id=warehouse.id,
+                product_name=product.name,
+                sku=product.sku,
+                quantity=stock.quantity,
+                reorder_level=stock.reorder_level,
+                recipient_email=os.getenv("LOW_STOCK_ALERT_EMAIL"),
+                status="PENDING"
+            )
+            db.add(notification)
         db.commit()
         
-        if(was_above_reorder_level and stock.quantity<=stock.reorder_level and should_send_low_stock_alert(stock.product_id,stock.warehouse_id)):
+        if(notification):
             try:
                 send_low_stock_notification.delay(
+                    notification.id,
                     product.name,
                     product.sku,
                     warehouse.name,
@@ -220,12 +237,12 @@ def stock_out(
                     stock.reorder_level
                 )
                 logger.info(
-                    "Low-stock notification queued: product_id=%s, quantity=%s",
-                    product.id,
-                    stock.quantity
+                    "Low-stock notification queued: notification_id=%s",
+                    notification.id
                 )
             except:
-                logger.exception("Failed to queue low-stock notification")
+                logger.exception("Failed to queue low-stock notification, notification_id=%s",
+                                 notification.id)
         
         
         logger.info(
