@@ -1,223 +1,425 @@
+README- VERSION 2:-
+first version : around 15NOV
+second version: 5-12-2026
+
+
 # IntelliStock — Intelligent Inventory Management System
 
-IntelliStock is a backend-driven inventory management system designed to help businesses manage products, warehouses, stock movements, and inventory levels efficiently.
+IntelliStock is a backend-focused inventory management platform designed to manage products, suppliers, warehouses and stock movements while providing reliable low-stock alerts. It emphasizes transactional consistency, concurrency control, asynchronous processing and fault recovery.
 
-The project focuses on building a reliable inventory backend with transaction handling, database integrity, stock tracking, and automated testing. Future development will introduce demand forecasting and intelligent inventory recommendations.
+> **Project status:** Active development. Core inventory and notification functionality implemented; purchase and sales management is the next phase.
 
-## Tech Stack
+## Features
 
-| Technology | Purpose |
+### Inventory management
+- Product, category, supplier and warehouse management.
+- Multi-warehouse inventory with configurable reorder levels.
+- Stock-in, stock-out and inter-warehouse transfers.
+- Stock movement history, filtering and pagination.
+- Low-stock monitoring.
+- Database constraints and row-level locking for inventory operations.
+
+### Authentication and authorization
+- JWT-based authentication and Argon2 password hashing.
+- Role-based access control (admin, manager and staff).
+- Protected API endpoints and centralized exception handling.
+
+### Caching
+- Redis-backed product list caching with TTL and cache invalidation.
+
+### Resilient notification system
+- Asynchronous low-stock email alerts using Celery and Redis.
+- Threshold-crossing detection and duplicate-alert prevention.
+- Persistent notification records in PostgreSQL.
+- Notification lifecycle: `PENDING`, `SENDING`, `SENT`, `FAILED`.
+- Automatic retries for eligible SMTP failures.
+- Manual retry and resolution endpoints.
+- Scheduled recovery of stale pending notifications using Celery Beat.
+- Atomic task claiming using PostgreSQL row-level locks to prevent concurrent duplicate processing.
+- Recovery following Redis unavailability.
+- Manual review of uncertain SMTP delivery outcomes rather than blindly resending.
+
+## Technology stack
+
+| Component | Technology |
 |---|---|
-| Python | Backend programming |
-| FastAPI | REST API development |
-| PostgreSQL | Relational database |
-| SQLAlchemy | ORM and database operations |
-| Pydantic | Request validation and response schemas |
-| Alembic | Database migrations |
-| Pytest | Automated testing |
+| Backend | Python, FastAPI, Uvicorn |
+| ORM and validation | SQLAlchemy, Pydantic v2 |
+| Database | PostgreSQL, psycopg |
+| Migrations | Alembic |
+| Cache and message broker | Redis |
+| Background processing | Celery, Celery Beat |
+| Authentication | PyJWT, Argon2 (pwdlib) |
+| Email | SMTP |
+| Testing | pytest, FastAPI TestClient |
+| Local infrastructure | Docker |
+| API documentation | Swagger UI, OpenAPI |
 
-## Implemented Features
+## Architecture
 
-### 1. Product Management
-- Create, retrieve, update, and delete products.
-- Manage product details such as name, SKU, price, and description.
-- Associate products with categories and suppliers.
-- Validate database relationships and prevent invalid deletions.
-
-### 2. Category and Supplier Management
-- CRUD operations for product categories.
-- CRUD operations for suppliers.
-- Relationship management between products, categories, and suppliers.
-
-### 3. Warehouse Management
-- Create and manage multiple warehouses.
-- Track warehouse locations and active status.
-- Maintain separate inventory records for each product in each warehouse.
-
-### 4. Inventory Management
-- Stock-in operations to increase inventory.
-- Stock-out operations to decrease inventory.
-- Stock transfers between warehouses.
-- Validation to prevent negative inventory.
-- Configurable reorder levels for products in individual warehouses.
-
-### 5. Stock Movement History
-- Record stock-in, stock-out, and transfer operations.
-- Maintain a history of inventory movements.
-- Filter movements by product, warehouse, and movement type.
-- Support pagination for movement records.
-
-### 6. Inventory Monitoring
-- Identify products with low stock.
-- Calculate suggested reorder quantities.
-- Identify out-of-stock inventory.
-- Generate inventory summary statistics.
-
-### 7. Backend Engineering
-- Database transactions and rollback handling.
-- Row-level locking for concurrent stock operations.
-- Database constraints for data integrity.
-- Centralized exception handling.
-- Application logging.
-- Database schema versioning with Alembic.
-
-### 8. Automated Testing
-- Pytest integration.
-- FastAPI TestClient.
-- Separate test database configuration.
-- Dependency overrides for database isolation.
-- Transaction rollback between tests.
-
-## Project Structure
-
-```text
-IntelliStock/
-│
-├── backend/
-│   ├── alembic/
-│   │   └── versions/
-│   │
-│   ├── app/
-│   │   ├── core/
-│   │   ├── database/
-│   │   ├── exceptions/
-│   │   ├── models/
-│   │   ├── routers/
-│   │   ├── schemas/
-│   │   └── main.py
-│   │
-│   ├── tests/
-│   │   ├── conftest.py
-│   │   └── test_main.py
-│   │
-│   ├── .gitignore
-│   ├── alembic.ini
-│   └── requirements.txt
-│
-└── postgressScripts/
-    ├── createTable.sql
-    ├── insertIntoTable.sql
-    └── ...
+```mermaid
+flowchart LR
+    Client[API Client / Swagger UI] --> API
+    subgraph Application[Application Layer]
+        API[FastAPI]
+        Auth[JWT / RBAC]
+        API --> Auth
+    end
+    subgraph Persistence[Data and Messaging]
+        DB[(PostgreSQL)]
+        Redis[(Redis)]
+    end
+    subgraph Background[Background Processing]
+        Beat[Celery Beat]
+        Worker[Celery Worker]
+    end
+    API -->|Transactions| DB
+    API <-->|Cache| Redis
+    API -->|Publish tasks| Redis
+    Beat -->|Schedule recovery| Redis
+    Redis -->|Consume tasks| Worker
+    Worker -->|Claim and update alerts| DB
+    Worker --> SMTP[SMTP Server]
+    SMTP --> Recipient[Email Recipient]
+    classDef app fill:#dbeafe,stroke:#2563eb,color:#172554
+    classDef data fill:#dcfce7,stroke:#15803d,color:#14532d
+    classDef bg fill:#fef3c7,stroke:#d97706,color:#78350f
+    class API,Auth app
+    class DB,Redis data
+    class Beat,Worker bg
 ```
 
-## Getting Started
+PostgreSQL stores inventory and persistent notification state. Redis provides caching and task transport. FastAPI publishes tasks, Celery workers execute them, and Celery Beat schedules recovery scans.
+
+### Notification recovery workflow
+
+```mermaid
+flowchart TD
+    A[Stock crosses reorder threshold] --> B[Persist pending notification]
+    B --> C[Commit database transaction]
+    C --> D{Publish task to Redis}
+    D -->|Success| E[Worker claims notification]
+    D -->|Failure| F[Notification remains pending]
+    F --> G[Scheduled recovery scan]
+    G --> D
+    E --> H[SENDING]
+    H -->|SMTP success| I[SENT]
+    H -->|Retryable pre-submission failure| J[Retry or FAILED]
+    H -->|Uncertain submission outcome| K[Manual review]
+```
+
+| Recovery configuration | Value |
+|---|---|
+| Scheduled scan interval | 5 minutes |
+| Pending notification grace period | 10 minutes |
+| Maximum scheduled recovery attempts | 3 |
+| Maximum automatic SMTP retries | 3 |
+| Recovery batch size | 50 |
+
+The design reduces duplicate processing and recovers pending notifications after broker failures. It does not guarantee exactly-once email delivery across SMTP and database failures.
+
+### Notification state machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: Persist alert
+    PENDING --> SENDING: Atomic claim
+    SENDING --> SENT: SMTP submission succeeds
+    SENDING --> PENDING: Retryable pre-submission failure
+    SENDING --> FAILED: SMTP retries exhausted
+    PENDING --> FAILED: Recovery attempts exhausted
+    FAILED --> PENDING: Manual retry
+    PENDING --> PENDING: Scheduled requeue
+    SENDING --> SENDING: Uncertain delivery / review
+    SENDING --> SENT: Manual resolution
+    SENDING --> FAILED: Manual resolution
+```
+
+### Concurrent worker execution
+
+```mermaid
+sequenceDiagram
+    participant A as Worker A
+    participant DB as PostgreSQL
+    participant B as Worker B
+    participant Mail as SMTP
+    par Duplicate tasks arrive
+        A->>DB: SELECT FOR UPDATE
+        B->>DB: SELECT FOR UPDATE
+    end
+    Note over A,DB: Example: A acquires lock first
+    DB-->>A: PENDING
+    A->>DB: Set SENDING and commit
+    DB-->>B: SENDING (after lock release)
+    B->>DB: Release transaction without sending
+    Note over B: Duplicate task skipped
+    A->>Mail: Submit email
+    Mail-->>A: Success
+    A->>DB: Set SENT and commit
+```
+
+### Recovery after a Redis outage
+
+```mermaid
+sequenceDiagram
+    participant API as FastAPI
+    participant DB as PostgreSQL
+    participant R as Redis
+    participant Beat as Celery Beat
+    participant W as Celery Worker
+    API->>DB: Commit PENDING notification
+    API-xR: Publish fails (Redis unavailable)
+    Note over API,DB: Notification remains durable
+    Note over R: Redis restored
+    Beat->>R: Publish recovery scan
+    R->>W: Execute recovery task
+    W->>DB: Find stale PENDING alerts
+    DB-->>W: Eligible notifications
+    W->>DB: Update recovery attempt and timestamp
+    W->>R: Requeue notification
+    R->>W: Execute notification task
+    W->>DB: Claim and commit SENDING
+    Note over W: SMTP submission succeeds
+    W->>DB: Commit SENT
+```
+
+The manual-retry outage test returned HTTP 503 while preserving the pending notification. Automatic recovery succeeded after Redis was restored and the test timestamp was artificially aged.
+
+### Stock-out transaction
+
+```mermaid
+flowchart TD
+    A[Stock-out request] --> B[Authenticate and authorize]
+    B --> C[Lock warehouse stock row]
+    C --> D{Sufficient stock?}
+    D -->|No| E[Reject request]
+    D -->|Yes| F[Deduct quantity and record movement]
+    F --> G{Crossed reorder threshold?}
+    G -->|No| J[Commit transaction]
+    G -->|Yes| H{Duplicate-alert guard allows?}
+    H -->|No| J
+    H -->|Yes| I[Create PENDING notification]
+    I --> J
+    J --> K{New notification?}
+    K -->|No| L[Return stock result]
+    K -->|Yes| M[Attempt asynchronous publish]
+    M --> L
+    M -. Publish failure .-> N[Scheduled recovery later]
+```
+
+### Product list caching
+
+```mermaid
+flowchart TD
+    A[GET products] --> B[Authenticate and authorize]
+    B --> C{Redis cache hit?}
+    C -->|Yes| D[Return cached product list]
+    C -->|Miss or unavailable| E[Query PostgreSQL]
+    E --> F[Serialize response]
+    F --> G[Attempt cache write with TTL]
+    G --> H[Return product list]
+    I[Product mutation] --> J[Commit database changes]
+    J --> K[Invalidate product list cache]
+```
+
+## Database entities
+
+| Entity | Responsibility |
+|---|---|
+| User | Authentication and roles |
+| Product | Product details and SKU |
+| Category | Product classification |
+| Supplier | Supplier information |
+| Warehouse | Warehouse information |
+| WarehouseStock | Product quantities and reorder levels per warehouse |
+| StockMovement | Inventory movement history |
+| Notification | Alert state, retry and recovery tracking |
+
+### Entity relationship diagram
+
+```mermaid
+erDiagram
+    CATEGORY ||--o{ PRODUCT : classifies
+    SUPPLIER o|--o{ PRODUCT : supplies
+    PRODUCT ||--o{ WAREHOUSE_STOCK : tracked_in
+    WAREHOUSE ||--o{ WAREHOUSE_STOCK : holds
+    PRODUCT ||--o{ STOCK_MOVEMENT : records
+    WAREHOUSE ||--o{ STOCK_MOVEMENT : occurs_at
+    PRODUCT ||--o{ NOTIFICATION : concerns
+    WAREHOUSE ||--o{ NOTIFICATION : concerns
+    USER {
+        int id PK
+        string email UK
+        string role
+    }
+    PRODUCT {
+        int id PK
+        string sku UK
+        int category_id FK
+        int supplier_id FK
+    }
+    CATEGORY {
+        int id PK
+        string name UK
+    }
+    SUPPLIER {
+        int id PK
+        string name UK
+    }
+    WAREHOUSE {
+        int id PK
+        string name UK
+    }
+    WAREHOUSE_STOCK {
+        int id PK
+        int product_id FK
+        int warehouse_id FK
+        int quantity
+        int reorder_level
+    }
+    STOCK_MOVEMENT {
+        int id PK
+        int product_id FK
+        int warehouse_id FK
+        string movement_type
+        int quantity
+    }
+    NOTIFICATION {
+        int id PK
+        int product_id
+        int warehouse_id
+        string status
+        int recovery_attempts
+        datetime last_queued_at
+    }
+```
+
+This is a simplified logical ER diagram, not an exhaustive physical schema. Warehouse stock has a composite uniqueness constraint on product and warehouse. Notification links represent logical associations.
+
+## API overview
+
+| Endpoint | Responsibility |
+|---|---|
+| `/auth` | Registration and authentication |
+| `/products` | Product management |
+| `/categories` | Category management |
+| `/suppliers` | Supplier management |
+| `/warehouses` | Warehouse management |
+| `/stock` | Inventory queries and operations |
+| `/stock/in` | Stock-in operations |
+| `/stock/out` | Stock-out operations |
+| `/stock/transfer` | Warehouse transfers |
+| `/stock/low-stock` | Low-stock inventory |
+| `/stock/movements` | Stock movement history |
+| `/notifications` | Notification history |
+| `/notifications/{notification_id}/retry` | Manual notification retry |
+| `/notifications/{notification_id}/resolve` | Manual resolution of uncertain outcomes |
+
+Interactive API documentation is available at `http://localhost:8000/docs` when the backend is running.
+
+## Local development
 
 ### Prerequisites
 
-Make sure you have the following installed:
-
-- Python 3.12+
+- Python 3.12
 - PostgreSQL
-- Git
+- Docker (for local Redis)
+- SMTP account for email notifications
 
-### 1. Clone the Repository
+Run the following commands from the backend directory. Examples use Windows PowerShell.
 
-```bash
-git clone YOUR_REPOSITORY_URL
-cd IntelliStock
-```
-
-### 2. Navigate to the Backend
-
-```bash
-cd backend
-```
-
-### 3. Create a Virtual Environment
-
-```bash
-python -m venv .venv
-```
-
-Activate it on Windows PowerShell:
+### 1. Set up Python environment
 
 ```powershell
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-```
-
-### 4. Install Dependencies
-
-```bash
 pip install -r requirements.txt
 ```
 
-### 5. Configure Environment Variables
+Create a local `.env` file using the database, JWT, Redis and SMTP configuration expected by the application. Never commit real credentials or the `.env` file.
 
-Create a `.env` file inside the `backend/` directory.
+Known environment settings include `REDIS_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_EMAIL`, `SMTP_PASSWORD` and `LOW_STOCK_ALERT_EMAIL`. Consult the application configuration for the exact database and JWT variable names.
 
-```env
-DATABASE_URL=postgresql+psycopg://username:password@localhost:5432/intellistock_db
+### 2. Start Redis
 
-TEST_DATABASE_URL=postgresql+psycopg://username:password@localhost:5432/intellistock_test
+For a new local container:
+
+```powershell
+docker run -d --name intellistock-redis -p 127.0.0.1:6379:6379 redis:latest
 ```
 
-Replace the placeholders with your local PostgreSQL credentials and database names.
+For an existing container:
 
-**Important:** Never commit your `.env` file or expose database credentials.
+```powershell
+docker start intellistock-redis
+```
 
-Create the required PostgreSQL databases before starting the application.
+### 3. Apply database migrations
 
-### 6. Run Database Migrations
-
-```bash
+```powershell
 alembic upgrade head
 ```
 
-This applies the existing Alembic migrations and creates the database schema.
+### 4. Start the API
 
-### 7. Start the Backend Server
-
-```bash
-python -m uvicorn app.main:app --reload
+```powershell
+uvicorn app.main:app --reload
 ```
 
-The API will be available at:
+### 5. Start Celery worker
 
-`http://127.0.0.1:8000`
+In a separate terminal with the virtual environment activated:
 
-### 8. Explore the API
-
-FastAPI provides interactive API documentation through Swagger UI.
-
-`http://127.0.0.1:8000/docs`
-
-You can explore and test the available endpoints directly from your browser.
-
-## Running Tests
-
-Make sure your test database is configured in `.env`.
-
-From the `backend/` directory, run:
-
-```bash
-python -m pytest -v
+```powershell
+celery -A app.celery_app worker --loglevel=INFO --pool=solo
 ```
 
-Tests use a separate database to avoid modifying development data.
+The solo pool is used for local Windows development.
 
-## Future Development
+### 6. Start Celery Beat
 
-The following capabilities are planned:
+In another terminal:
 
-- Purchase order and sales order management.
-- JWT authentication and role-based access control.
-- Advanced automated test coverage.
-- Redis caching and Celery background processing.
-- Real-time inventory notifications.
-- Machine learning-based demand forecasting.
-- Stockout and overstock risk prediction.
-- Intelligent reorder recommendations.
-- Angular frontend integration.
-- Docker containerization and AWS deployment.
+```powershell
+celery -A app.celery_app beat --loglevel=INFO
+```
 
-## Development Approach
+## Testing
 
-IntelliStock is being developed incrementally, with an emphasis on understanding backend engineering concepts and implementing them through practical development.
+Run the automated test suite from the backend directory:
 
-The project follows a modular monolith architecture, keeping related business functionality organized within a single backend application.
+```powershell
+python -m pytest
+```
 
----
+The project includes unit and integration tests for core backend functionality. Notification reliability has also been validated through manual integration and failure-scenario testing:
 
-**Project Status:** Active Development
+- Normal email delivery and retry handling.
+- Scheduled recovery and recovery attempt exhaustion.
+- Recovery of pending notifications with missing queue timestamps.
+- Sequential and concurrent duplicate task execution.
+- Exclusion of recently queued notifications from recovery.
+- Redis outage during manual retry, followed by automatic recovery after Redis restoration.
 
-**Focus:** Backend Engineering, Inventory Management, Database Design, and Applied Machine Learning
+These tests validate specific scenarios rather than proving correctness under all possible infrastructure failures.
+
+## Roadmap
+
+- [x] Core inventory management
+- [x] Multi-warehouse stock management and movement tracking
+- [x] Database migrations and constraints
+- [x] JWT authentication and role-based authorization
+- [x] Redis product caching
+- [x] Celery-based low-stock notifications and scheduled recovery
+- [ ] Purchase orders, goods receipts and partial deliveries
+- [ ] Customer management and sales orders
+- [ ] Inventory reservation and transactional order fulfilment
+- [ ] Business analytics and reporting
+- [ ] ML-based demand forecasting, stockout risk and reorder recommendations
+- [ ] Angular frontend and dashboards
+- [ ] Expanded automated testing, security and performance hardening
+- [ ] Docker Compose, CI/CD and AWS deployment
+
+## Engineering focus
+
+IntelliStock is designed as a practical exploration of backend engineering beyond basic CRUD: relational data modeling, transaction boundaries, concurrency control, cache consistency, asynchronous task processing, failure recovery and maintainable API design.
