@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 import os
 from app.models.notification import Notification
 
+from datetime import datetime,timezone
 from app.database.connection import get_db
 from app.models.products import Product
 from app.models.warehouse import Warehouse
@@ -221,7 +222,8 @@ def stock_out(
                 quantity=stock.quantity,
                 reorder_level=stock.reorder_level,
                 recipient_email=os.getenv("LOW_STOCK_ALERT_EMAIL"),
-                status="PENDING"
+                status="PENDING",
+                last_queued_at=datetime.now(timezone.utc)
             )
             db.add(notification)
         db.commit()

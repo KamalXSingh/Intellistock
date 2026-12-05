@@ -92,4 +92,161 @@
 
 -- select * from warehouse_stock;
 
-select * from users;
+-- select * from users;
+
+-- select * from users;
+-- select * from notifications
+
+-- INSERT INTO notifications (
+--     product_id,
+--     warehouse_id,
+--     product_name,
+--     sku,
+--     quantity,
+--     reorder_level,
+--     recipient_email,
+--     status,
+--     error_message
+-- )
+-- SELECT
+--     product_id,
+--     warehouse_id,
+--     product_name,
+--     sku,
+--     quantity,
+--     reorder_level,
+--     recipient_email,
+--     'SENDING',
+--     'Temporary reconciliation endpoint test'
+-- FROM notifications
+-- ORDER BY id DESC
+-- LIMIT 1
+-- RETURNING id, status;
+
+-- DELETE FROM notifications
+-- WHERE id in (4,5)
+-- select * from notifications
+
+-- SELECT * from notifications
+
+
+
+-- INSERT INTO notifications (
+--     product_id,
+--     warehouse_id,
+--     product_name,
+--     sku,
+--     quantity,
+--     reorder_level,
+--     recipient_email,
+--     status,
+--     created_at,
+--     last_queued_at,
+--     recovery_attempts
+-- )
+-- SELECT
+--     product_id,
+--     warehouse_id,
+--     'RECOVERY TEST - ' || product_name,
+--     sku,
+--     quantity,
+--     reorder_level,
+--     recipient_email,
+--     'PENDING',
+--     NOW() - INTERVAL '20 minutes',
+--     NOW() - INTERVAL '20 minutes',
+--     0
+-- FROM notifications
+-- WHERE id = 3
+-- RETURNING id, status, recovery_attempts, last_queued_at;
+
+-- select * from notifications
+
+-- INSERT INTO notifications (
+--     product_id,
+--     warehouse_id,
+--     product_name,
+--     sku,
+--     quantity,
+--     reorder_level,
+--     recipient_email,
+--     status,
+--     created_at,
+--     last_queued_at,
+--     recovery_attempts
+-- )
+-- SELECT
+--     product_id,
+--     warehouse_id,
+--     'EXHAUSTED RECOVERY TEST - ' || product_name,
+--     sku,
+--     quantity,
+--     reorder_level,
+--     recipient_email,
+--     'PENDING',
+-- --     NOW() - INTERVAL '40 minutes',
+-- --     NOW() - INTERVAL '20 minutes',
+-- --     3
+-- -- FROM notifications
+-- -- WHERE id = 3
+-- -- RETURNING id, status, recovery_attempts;
+
+-- -- select * from notifications
+-- INSERT INTO notifications (
+--     product_id,
+--     warehouse_id,
+--     product_name,
+--     sku,
+--     quantity,
+--     reorder_level,
+--     recipient_email,
+--     status,
+--     created_at,
+--     last_queued_at,
+--     recovery_attempts
+-- )
+-- SELECT
+--     product_id,
+--     warehouse_id,
+--     'NULL TIMESTAMP TEST - ' || product_name,
+--     sku,
+--     quantity,
+--     reorder_level,
+--     recipient_email,
+--     'PENDING',
+--     NOW() - INTERVAL '20 minutes',
+--     NULL,
+--     0
+-- FROM notifications
+-- WHERE id = 3
+-- RETURNING id, status, last_queued_at;
+
+-- select * from notifications
+-- 
+
+-- INSERT INTO notifications (
+--     product_id,
+--     warehouse_id,
+--     product_name,
+--     sku,
+--     quantity,
+--     reorder_level,
+--     recipient_email,
+--     status,
+--     last_queued_at,
+--     recovery_attempts
+-- )
+-- SELECT
+--     product_id,
+--     warehouse_id,
+--     'CONCURRENCY TEST - ' || product_name,
+--     sku,
+--     quantity,
+--     reorder_level,
+--     recipient_email,
+--     'PENDING',
+--     NOW(),
+--     0
+-- FROM notifications
+-- WHERE id = 3
+-- RETURNING id, status;

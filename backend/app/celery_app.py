@@ -14,3 +14,12 @@ celery_app=Celery(
 )
 
 celery_app.autodiscover_tasks(["app.tasks"])
+
+celery_app.conf.beat_schedule={
+    "recover-pending-notifications":{
+        "task":"app.tasks.notifications.recover_pending_notifications",
+        "schedule":300.0
+    }
+}
+
+celery_app.conf.timezone="UTC"

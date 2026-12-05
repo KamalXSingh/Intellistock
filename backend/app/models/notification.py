@@ -19,7 +19,7 @@ class Notification(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('PENDING', 'SENT', 'FAILED')",
+            "status IN ('PENDING', 'SENT', 'FAILED','SENDING')",
             name="ck_notification_status"
         ),
     )
@@ -61,3 +61,14 @@ class Notification(Base):
     )
 
     sent_at = Column(DateTime(timezone=True), nullable=True)
+    
+    last_queued_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+    recovery_attempts=Column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0"
+    )
