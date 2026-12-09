@@ -9,7 +9,9 @@ from app.models import (
     Warehouse,
     WarehouseStock,
     StockMovement,
-    notification
+    Notification,
+    PurchaseOrder,
+    PurchaseOrderItem
 )
 
 

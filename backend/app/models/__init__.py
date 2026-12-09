@@ -6,3 +6,5 @@ from app.models.warehouse_stock import WarehouseStock
 from app.models.stock_movement import StockMovement
 from app.models.user import User
 from app.models.notification import Notification
+from app.models.purchase_order import  PurchaseOrder
+from app.models.purchase_order_items import PurchaseOrderItem

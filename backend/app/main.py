@@ -5,6 +5,7 @@ from app.routers import warehouse
 from app.routers import warehouse_stock
 from app.routers import auth
 from app.routers import notifications
+from app.routers import purchase_orders
 
 from fastapi import FastAPI
 from fastapi import HTTPException
@@ -55,6 +56,7 @@ app.include_router(warehouse.router)
 app.include_router(warehouse_stock.router)
 app.include_router(auth.router)
 app.include_router(notifications.router)
+app.include_router(purchase_orders.router)
 
 
 
